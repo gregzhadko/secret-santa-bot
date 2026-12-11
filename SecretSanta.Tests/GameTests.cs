@@ -247,4 +247,27 @@ public class GameTests
             File.Delete(path);
         }
     }
+
+    [Test]
+    public void PersonWithoutUsername_CanBeAddedById()
+    {
+        var vasya = new Sender(777, null, "Вася");
+        var first = Text(vasya, "/start");
+        Assert.That(first.Single(o => o.ChatId == Admin.UserId).Text, Does.Contain("/add 777"));
+
+        Assert.That(Text(Admin, "/add @olga 777").Single().Text, Does.Contain("@olga id 777"));
+        Assert.That(Text(vasya, "/start").Single().Buttons, Is.EqualTo(Buttons.Join));
+        Click(vasya, "join");
+        JoinAll(Everyone);
+        JoinAll(new Sender(8, "olga", "Оля"));
+        Text(vasya, "Шарф");
+        Click(Admin, "draw");
+
+        var c = _game.State.Circle!;
+        var giverOfVasya = c[(c.IndexOf(777) - 1 + c.Count) % c.Count];
+        Assert.That(giverOfVasya, Is.Not.EqualTo(8L), "Оля is his family");
+        var msg = _sent.Single(o => o.Delivers == giverOfVasya).Text;
+        Assert.That(msg, Does.Contain("Ты даришь подарок: Вася\n").And.Contain("Шарф"));
+        Assert.That(Text(Admin, "/list").Single().Text, Does.Contain("✅ id 777"));
+    }
 }

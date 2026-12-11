@@ -14,7 +14,7 @@ A one-time Telegram bot for Secret Santa among friends. The organizer adds peopl
 
 Participants: «🎁 Кому я дарю?», «📝 Мои пожелания» (`/wish`), `/clear`, `/help`.
 
-Organizer (`ADMIN_USERNAME`): `/add @nick`, `/add @wife @husband`, `/remove @nick`, `/list`, `/status`, `/draw`, `/redraw`. When everyone has joined, the bot sends the organizer a «Начать жеребьёвку» button.
+Organizer (`ADMIN_USERNAME`): `/add @nick`, `/add @wife @husband`, `/add 123456789` (someone without a username, by Telegram user id; the bot sends the organizer that id when such a person presses /start), `/remove @nick`, `/list`, `/status`, `/draw`, `/redraw`. When everyone has joined, the bot sends the organizer a «Начать жеребьёвку» button.
 
 ## Run
 

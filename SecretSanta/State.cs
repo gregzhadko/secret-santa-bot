@@ -18,8 +18,11 @@ public sealed class State
 
 public sealed class Person
 {
-    /// <summary>Telegram username, lower case, without '@'. Admin commands refer to people by it.</summary>
-    public required string Username { get; set; }
+    /// <summary>Telegram username, lower case, without '@'. Null for someone without a username, added by <see cref="InvitedId"/>.</summary>
+    public string? Username { get; set; }
+
+    /// <summary>Telegram user id given to /add for someone without a username.</summary>
+    public long? InvitedId { get; set; }
 
     /// <summary>People with the same family never give to each other.</summary>
     public int Family { get; set; }
@@ -31,5 +34,10 @@ public sealed class Person
     public List<string> Wishes { get; set; } = [];
 
     public bool Registered => UserId is not null;
-    public string Display => Name is null ? $"@{Username}" : $"{Name} (@{Username})";
+
+    /// <summary>How admin commands refer to the person: @username, or id 123 for someone without one.</summary>
+    public string Handle => Username is not null ? "@" + Username : $"id {InvitedId ?? UserId}";
+
+    /// <summary>What a Santa sees. Someone without a username is shown by name only.</summary>
+    public string Display => Name is null ? Handle : Username is null ? Name : $"{Name} (@{Username})";
 }

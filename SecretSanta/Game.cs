@@ -132,7 +132,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
                 ? "Привет, организатор! Тебя самого нет в списке участников. Добавь себя: /add @" + _admin + "\n\n" + AdminHelp
                 : "Привет! Тебя нет в списке участников. Напиши организатору."));
             if (!isAdmin) NotifyAdmin($"⚠️ В бота пытался войти не из списка: {s.Name}" +
-                                      (s.Username is null ? " (без ника)" : $" (@{s.Username})"), outs);
+                                      (s.Username is null ? $" (без ника, id {s.UserId}). Добавить: /add {s.UserId}" : $" (@{s.Username})"), outs);
             return;
         }
 
@@ -248,22 +248,24 @@ public sealed class Game(State state, string adminUsername, Random rng)
         var names = args.Select(Normalize).Where(n => n != "").Distinct().ToList();
         if (names.Count == 0)
         {
-            outs.Add(new(admin, "Формат: /add @nick — одиночка, /add @wife @husband — семья (не дарят друг другу)."));
+            outs.Add(new(admin, "Формат: /add @nick — одиночка, /add @wife @husband — семья (не дарят друг другу). Без ника — по числовому id: /add 123456789."));
             return;
         }
 
         var taken = names.Where(n => Find(n) is not null).ToList();
         if (taken.Count > 0)
         {
-            outs.Add(new(admin, "Уже в списке: " + string.Join(", ", taken.Select(n => "@" + n)) + ". Ничего не добавил."));
+            outs.Add(new(admin, "Уже в списке: " + string.Join(", ", taken.Select(TokenHandle)) + ". Ничего не добавил."));
             return;
         }
 
         var family = state.NextFamily++;
-        state.People.AddRange(names.Select(n => new Person { Username = n, Family = family }));
+        state.People.AddRange(names.Select(n => long.TryParse(n, out var id)
+            ? new Person { InvitedId = id, Family = family }
+            : new Person { Username = n, Family = family }));
         state.AllJoinedNotified = false;
         var what = names.Count == 1 ? "Добавил" : "Добавил семью";
-        outs.Add(new(admin, $"{what}: {string.Join(" ", names.Select(n => "@" + n))}. Всего в списке: {state.People.Count}." +
+        outs.Add(new(admin, $"{what}: {string.Join(" ", names.Select(TokenHandle))}. Всего в списке: {state.People.Count}." +
                             (state.Circle is null ? "" : "\nЖеребьёвка уже была: когда нажмут «Участвовать», я добавлю их в круг.")));
     }
 
@@ -272,7 +274,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
         var p = args.Length == 1 ? Find(Normalize(args[0])) : null;
         if (p is null)
         {
-            outs.Add(new(admin, "Формат: /remove @nick (такого ника должен быть в списке)."));
+            outs.Add(new(admin, "Формат: /remove @nick или /remove 123456789 (должен быть в списке)."));
             return;
         }
 
@@ -305,7 +307,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
         var missing = Missing();
         if (state.AdminChatId is not { } admin) return;
         outs.Add(new(admin,
-            $"Ещё не присоединились: {string.Join(", ", missing.Select(p => "@" + p.Username))}.\n" +
+            $"Ещё не присоединились: {string.Join(", ", missing.Select(p => p.Handle))}.\n" +
             $"Провести жеребьёвку без них ({state.People.Count(p => p.Registered)} человек)? Если они придут позже, я добавлю их в круг.",
             Buttons.DrawWithoutMissing));
     }
@@ -353,7 +355,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
     {
         if (state.AllJoinedNotified || state.People.Count == 0 || Missing().Count > 0 || state.AdminChatId is not { } admin) return;
         state.AllJoinedNotified = true;
-        var noWishes = state.People.Where(p => p.Wishes.Count == 0).Select(p => "@" + p.Username).ToList();
+        var noWishes = state.People.Where(p => p.Wishes.Count == 0).Select(p => p.Handle).ToList();
         outs.Add(new(admin,
             $"🎉 Все {state.People.Count} в сборе!" +
             (noWishes.Count > 0 ? $"\nПока без пожеланий: {string.Join(", ", noWishes)}." : "") +
@@ -365,7 +367,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
     {
         if (state.People.Count == 0) return "Список пуст. Добавь: /add @nick или /add @wife @husband";
         var lines = state.People.GroupBy(p => p.Family).Select(g =>
-            string.Join("  +  ", g.Select(p => $"{(p.Registered ? "✅" : "⏳")} @{p.Username}{(p.Wishes.Count > 0 ? " 📝" : "")}")));
+            string.Join("  +  ", g.Select(p => $"{(p.Registered ? "✅" : "⏳")} {p.Handle}{(p.Wishes.Count > 0 ? " 📝" : "")}")));
         return $"Участники ({state.People.Count}), по строке на семью:\n\n{string.Join("\n", lines)}\n\n✅ присоединился · ⏳ ещё нет · 📝 есть пожелания";
     }
 
@@ -377,14 +379,14 @@ public sealed class Game(State state, string adminUsername, Random rng)
             var missing = Missing();
             var noWishes = state.People.Where(p => p.Registered && p.Wishes.Count == 0).ToList();
             return $"Жеребьёвки ещё не было. В сборе {registered} из {state.People.Count}." +
-                   (missing.Count > 0 ? $"\nЖдём: {string.Join(", ", missing.Select(p => "@" + p.Username))}" : "\nВсе в сборе, запуск: /draw") +
-                   (noWishes.Count > 0 ? $"\nБез пожеланий: {string.Join(", ", noWishes.Select(p => "@" + p.Username))}" : "");
+                   (missing.Count > 0 ? $"\nЖдём: {string.Join(", ", missing.Select(p => p.Handle))}" : "\nВсе в сборе, запуск: /draw") +
+                   (noWishes.Count > 0 ? $"\nБез пожеланий: {string.Join(", ", noWishes.Select(p => p.Handle))}" : "");
         }
 
         var outside = state.People.Where(p => p.UserId is not { } id || !state.Circle.Contains(id)).ToList();
         return $"Жеребьёвка проведена, в круге {state.Circle.Count}." +
                (state.Undelivered.Count > 0 ? $"\nЕщё не доставлено заданий: {state.Undelivered.Count}." : "\nВсе задания доставлены.") +
-               (outside.Count > 0 ? $"\nНе в круге: {string.Join(", ", outside.Select(p => "@" + p.Username))}" : "");
+               (outside.Count > 0 ? $"\nНе в круге: {string.Join(", ", outside.Select(p => p.Handle))}" : "");
     }
 
     private void NotifyAdmin(string text, List<Outgoing> outs)
@@ -396,10 +398,15 @@ public sealed class Game(State state, string adminUsername, Random rng)
 
     private Person? Registered(long userId) => state.People.FirstOrDefault(p => p.UserId == userId);
 
-    private Person? Invited(Sender s) =>
-        s.Username is null ? null : state.People.FirstOrDefault(p => !p.Registered && p.Username == Normalize(s.Username));
+    private Person? Invited(Sender s) => state.People.FirstOrDefault(p => !p.Registered &&
+        (p.InvitedId == s.UserId || (s.Username is not null && p.Username == Normalize(s.Username))));
 
-    private Person? Find(string username) => state.People.FirstOrDefault(p => p.Username == username);
+    /// <summary>By a normalized /add or /remove argument: a username or a numeric user id.</summary>
+    private Person? Find(string token) => long.TryParse(token, out var id)
+        ? state.People.FirstOrDefault(p => p.InvitedId == id || p.UserId == id)
+        : state.People.FirstOrDefault(p => p.Username == token);
+
+    private static string TokenHandle(string token) => long.TryParse(token, out _) ? $"id {token}" : "@" + token;
     private List<Person> Missing() => state.People.Where(p => !p.Registered).ToList();
     private int FamilyOf(long userId) => state.People.First(p => p.UserId == userId).Family;
 
@@ -446,6 +453,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
         "Команды организатора:\n" +
         "/add @nick — добавить одиночку\n" +
         "/add @wife @husband — добавить семью (не дарят друг другу)\n" +
+        "/add 123456789 — человек без ника, по id (id пришлю, когда он нажмёт /start)\n" +
         "/remove @nick — убрать (после жеребьёвки задание поменяется только у его Санты)\n" +
         "/list — список и кто присоединился\n" +
         "/status — кого ждём, кто без пожеланий\n" +
