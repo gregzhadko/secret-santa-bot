@@ -1,0 +1,10 @@
+# On the server: /var/lib/docker/compose/secret-santa/docker-compose.yml, next to .env (see .env.example).
+# Auto-deploy: add 'secret-santa' to the server-wide watchtower list (/var/lib/docker/compose/watchtower/docker-compose.yml).
+services:
+  bot:
+    container_name: secret-santa
+    image: gregzhadko/secret-santa-bot:latest
+    restart: always
+    env_file: .env
+    volumes:
+      - ./data:/data
