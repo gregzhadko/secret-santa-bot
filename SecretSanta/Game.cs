@@ -252,21 +252,37 @@ public sealed class Game(State state, string adminUsername, Random rng)
             return;
         }
 
-        var taken = names.Where(n => Find(n) is not null).ToList();
-        if (taken.Count > 0)
+        var existing = names.Select(Find).OfType<Person>().ToList();
+        if (existing.Count == names.Count && existing.Select(p => p.Family).Distinct().Count() == 1)
         {
-            outs.Add(new(admin, "Уже в списке: " + string.Join(", ", taken.Select(TokenHandle)) + ". Ничего не добавил."));
+            outs.Add(new(admin, "Уже в списке" + (names.Count > 1 ? " и уже одна семья" : "") + ": " +
+                                string.Join(" ", existing.Select(p => p.Handle)) + ". Ничего не изменил."));
             return;
         }
 
-        var family = state.NextFamily++;
-        state.People.AddRange(names.Select(n => long.TryParse(n, out var id)
+        // Anyone already listed keeps their registration and wishes: their families merge into one.
+        var merged = existing.Select(p => p.Family).Distinct().ToList();
+        var family = merged.Count > 0 ? merged[0] : state.NextFamily++;
+        if (state.Circle is not null && merged.Count > 1)
+        {
+            int After(long id) { var f = FamilyOf(id); return merged.Contains(f) ? family : f; }
+            if (!Circle.IsValid(state.Circle.Select(After).ToList()))
+            {
+                outs.Add(new(admin, "Не могу: после жеребьёвки эти люди уже дарят друг другу. Сначала объедини, потом /redraw."));
+                return;
+            }
+        }
+
+        foreach (var p in state.People.Where(p => merged.Contains(p.Family))) p.Family = family;
+        state.People.AddRange(names.Where(n => Find(n) is null).Select(n => long.TryParse(n, out var id)
             ? new Person { InvitedId = id, Family = family }
             : new Person { Username = n, Family = family }));
         state.AllJoinedNotified = false;
-        var what = names.Count == 1 ? "Добавил" : "Добавил семью";
-        outs.Add(new(admin, $"{what}: {string.Join(" ", names.Select(TokenHandle))}. Всего в списке: {state.People.Count}." +
-                            (state.Circle is null ? "" : "\nЖеребьёвка уже была: когда нажмут «Участвовать», я добавлю их в круг.")));
+
+        var members = state.People.Where(p => p.Family == family).Select(p => p.Handle).ToList();
+        var what = members.Count == 1 ? "Добавил" : existing.Count > 0 ? "Теперь одна семья (не дарят друг другу)" : "Добавил семью";
+        outs.Add(new(admin, $"{what}: {string.Join(" ", members)}. Всего в списке: {state.People.Count}." +
+                            (state.Circle is null || existing.Count == names.Count ? "" : "\nЖеребьёвка уже была: когда новые нажмут «Участвовать», я добавлю их в круг.")));
     }
 
     private void Remove(string[] args, long admin, List<Outgoing> outs)
@@ -405,8 +421,6 @@ public sealed class Game(State state, string adminUsername, Random rng)
     private Person? Find(string token) => long.TryParse(token, out var id)
         ? state.People.FirstOrDefault(p => p.InvitedId == id || p.UserId == id)
         : state.People.FirstOrDefault(p => p.Username == token);
-
-    private static string TokenHandle(string token) => long.TryParse(token, out _) ? $"id {token}" : "@" + token;
     private List<Person> Missing() => state.People.Where(p => !p.Registered).ToList();
     private int FamilyOf(long userId) => state.People.First(p => p.UserId == userId).Family;
 
@@ -452,7 +466,7 @@ public sealed class Game(State state, string adminUsername, Random rng)
     private const string AdminHelp =
         "Команды организатора:\n" +
         "/add @nick — добавить одиночку\n" +
-        "/add @wife @husband — добавить семью (не дарят друг другу)\n" +
+        "/add @wife @husband — добавить семью (не дарят друг другу); можно и тех, кто уже в списке\n" +
         "/add 123456789 — человек без ника, по id (id пришлю, когда он нажмёт /start)\n" +
         "/remove @nick — убрать (после жеребьёвки задание поменяется только у его Санты)\n" +
         "/list — список и кто присоединился\n" +

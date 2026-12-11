@@ -270,4 +270,47 @@ public class GameTests
         Assert.That(msg, Does.Contain("Ты даришь подарок: Вася\n").And.Contain("Шарф"));
         Assert.That(Text(Admin, "/list").Single().Text, Does.Contain("✅ id 777"));
     }
+
+    [Test]
+    public void Add_PairsSomeoneAlreadyListed_KeepingTheirRegistrationAndWishes()
+    {
+        JoinAll(Solo);
+        Text(Solo, "Книга");
+        _sent.Clear();
+
+        var reply = Text(Admin, "/add @solo @newwife").Single();
+
+        Assert.That(reply.ChatId, Is.EqualTo(Admin.UserId), "nobody else is told");
+        Assert.That(reply.Text, Does.Contain("одна семья").And.Contain("@solo @newwife"));
+        var solo = _game.State.People.Single(p => p.Username == "solo");
+        var wife = _game.State.People.Single(p => p.Username == "newwife");
+        Assert.That(wife.Family, Is.EqualTo(solo.Family));
+        Assert.That(solo.UserId, Is.EqualTo(Solo.UserId));
+        Assert.That(solo.Wishes, Is.EqualTo(new[] { "Книга" }));
+    }
+
+    [Test]
+    public void Add_MergesTwoListedSingles_AndRepeatIsANoOp()
+    {
+        Text(Admin, "/add @single2");
+        Text(Admin, "/add @solo @single2");
+        Assert.That(_game.State.People.Single(p => p.Username == "single2").Family,
+            Is.EqualTo(_game.State.People.Single(p => p.Username == "solo").Family));
+
+        var count = _game.State.People.Count;
+        Assert.That(Text(Admin, "/add @single2 @solo").Single().Text, Does.Contain("Ничего не изменил"));
+        Assert.That(_game.State.People, Has.Count.EqualTo(count));
+    }
+
+    [Test]
+    public void Add_AfterDraw_RefusesToPairNeighbours()
+    {
+        JoinAll(Everyone);
+        Click(Admin, "draw");
+        _game.State.Circle = [100, 1, 5, 3, 6, 2, 4]; // Маша gives to Соло
+
+        Assert.That(Text(Admin, "/add @masha @solo").Single().Text, Does.Contain("/redraw"));
+        Assert.That(_game.State.People.Single(p => p.Username == "solo").Family,
+            Is.Not.EqualTo(_game.State.People.Single(p => p.Username == "masha").Family));
+    }
 }
