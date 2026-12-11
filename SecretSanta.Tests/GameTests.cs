@@ -268,7 +268,7 @@ public class GameTests
         Assert.That(giverOfVasya, Is.Not.EqualTo(8L), "Оля is his family");
         var msg = _sent.Single(o => o.Delivers == giverOfVasya).Text;
         Assert.That(msg, Does.Contain("Ты даришь подарок: Вася\n").And.Contain("Шарф"));
-        Assert.That(Text(Admin, "/list").Single().Text, Does.Contain("✅ id 777"));
+        Assert.That(Text(Admin, "/list").Single().Text, Does.Contain("✅ Вася").And.Not.Contain("777"));
     }
 
     [Test]

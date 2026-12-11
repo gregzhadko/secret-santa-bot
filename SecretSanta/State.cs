@@ -35,8 +35,8 @@ public sealed class Person
 
     public bool Registered => UserId is not null;
 
-    /// <summary>How admin commands refer to the person: @username, or id 123 for someone without one.</summary>
-    public string Handle => Username is not null ? "@" + Username : $"id {InvitedId ?? UserId}";
+    /// <summary>How the admin sees the person: @username; without one, the Telegram name once joined, else "id 123".</summary>
+    public string Handle => Username is not null ? "@" + Username : Name ?? $"id {InvitedId ?? UserId}";
 
     /// <summary>What a Santa sees. Someone without a username is shown by name only.</summary>
     public string Display => Name is null ? Handle : Username is null ? Name : $"{Name} (@{Username})";
